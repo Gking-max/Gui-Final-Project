@@ -1,33 +1,6 @@
 // ============================================================================
 // ui.js — View Layer (Observer)
 // ============================================================================
-//
-// LAYER RULES
-//
-//   1. This file is the ONLY place allowed to touch the DOM.
-//
-//   2. This file MUST NOT filter, search, sort, or paginate anything.
-//      That is the service's job. You only render the array the service
-//      hands you in each `view:changed` payload. If you call .filter(),
-//      .sort(), or .slice() on the visible rows here, you have broken
-//      the pattern.
-//
-//   3. Communicate with the service ONLY by calling its public methods
-//      (setSearch, setFilter, setSort, setPage, resetView). Never read
-//      service state directly.
-//
-// ============================================================================
-// EVENT SUBSCRIPTIONS YOU WILL WIRE UP
-//
-//   'data:loading'     → showStatus('Loading…')
-//   'data:loaded'      → (typically no-op; view:changed follows immediately)
-//   'data:loadFailed'  → showStatus(message, { error: true })
-//   'view:changed'     → renderTable(visibleRows),
-//                         renderPagination(page, pageCount),
-//                         renderSortIndicators(sortColumn, sortDirection),
-//                         renderStatus(totalFiltered, totalAll)
-//
-// ============================================================================
 
 export function createUI(eventBus, dataService, rootEl) {
   // -------------------------------------------------------------------------
@@ -57,7 +30,7 @@ export function createUI(eventBus, dataService, rootEl) {
     detailCountry:   null,
     detailDistrict:  null,
     detailPurpose:   null,
-    detailArrivals: null,
+    detailArrivals:  null,
     detailStay:      null,
     detailId:        null,
   };
@@ -81,11 +54,11 @@ export function createUI(eventBus, dataService, rootEl) {
    *
    * Expected structure:
    *   <tr>
-   *     <td>2024</td>
-   *     <td>March</td>
-   *     <td>United States</td>
-   *     <td>Cayo</td>
-   *     <td><span class="purpose-badge">Leisure</span></td>
+   *      <td>2024</td>
+   *      <td>March</td>
+   *      <td>United States</td>
+   *      <td>Cayo</td>
+   *      <td><span class="purpose-badge">Leisure</span></td>
    *     <td class="num">4,523</td>
    *     <td class="num">6.2</td>
    *   </tr>
@@ -106,7 +79,43 @@ export function createUI(eventBus, dataService, rootEl) {
     //   EXTRA CREDIT: set data-row-id="<row.id>" on the <tr> so the
     //   row-click handler can read it via event delegation, and so
     //   showDetail() can find the selected tr to highlight.
-
+    const tr = document.createElement('tr');
+    tr.dataset.rowId = String(row.id);
+    
+    const tdYear = document.createElement('td');
+    tdYear.textContent = String(row.year);
+    tr.appendChild(tdYear);
+    
+    const tdMonth = document.createElement('td');
+    tdMonth.textContent = row.month;
+    tr.appendChild(tdMonth);
+    
+    const tdCountry = document.createElement('td');
+    tdCountry.textContent = row.country;
+    tr.appendChild(tdCountry);
+    
+    const tdDistrict = document.createElement('td');
+    tdDistrict.textContent = row.district;
+    tr.appendChild(tdDistrict);
+    
+    const tdPurpose = document.createElement('td');
+    const purposeSpan = document.createElement('span');
+    purposeSpan.className = 'purpose-badge';
+    purposeSpan.textContent = row.purpose;
+    tdPurpose.appendChild(purposeSpan);
+    tr.appendChild(tdPurpose);
+    
+    const tdArrivals = document.createElement('td');
+    tdArrivals.className = 'num';
+    tdArrivals.textContent = formatNumber(row.arrivals);
+    tr.appendChild(tdArrivals);
+    
+    const tdStay = document.createElement('td');
+    tdStay.className = 'num';
+    tdStay.textContent = String(row.avgStayNights);
+    tr.appendChild(tdStay);
+    
+    return tr;
   }
 
   /**
@@ -121,7 +130,24 @@ export function createUI(eventBus, dataService, rootEl) {
     //         your search and filters.</td></tr> and append.
     //       * Return early.
     //   - Otherwise build all rows into a DocumentFragment, then append once.
-
+    els.tbody.replaceChildren();
+    
+    if (visibleRows.length === 0) {
+      const emptyTr = document.createElement('tr');
+      emptyTr.className = 'empty-row';
+      const emptyTd = document.createElement('td');
+      emptyTd.colSpan = 7;
+      emptyTd.textContent = 'No results match your search and filters.';
+      emptyTr.appendChild(emptyTd);
+      els.tbody.appendChild(emptyTr);
+      return;
+    }
+    
+    const fragment = document.createDocumentFragment();
+    for (const row of visibleRows) {
+      fragment.appendChild(buildRowElement(row));
+    }
+    els.tbody.appendChild(fragment);
   }
 
   /**
@@ -136,7 +162,24 @@ export function createUI(eventBus, dataService, rootEl) {
     //   - If sortColumn is null, return (nothing is sorted).
     //   - Find the header whose data-sort-column === sortColumn.
     //   - Add 'is-sort-asc' or 'is-sort-desc' based on sortDirection.
-
+    for (const header of els.sortHeaders) {
+      header.classList.remove('is-sort-asc', 'is-sort-desc');
+    }
+    
+    if (sortColumn === null) {
+      return;
+    }
+    
+    for (const header of els.sortHeaders) {
+      if (header.dataset.sortColumn === sortColumn) {
+        if (sortDirection === 'asc') {
+          header.classList.add('is-sort-asc');
+        } else {
+          header.classList.add('is-sort-desc');
+        }
+        break;
+      }
+    }
   }
 
   /**
@@ -152,7 +195,11 @@ export function createUI(eventBus, dataService, rootEl) {
     //   - els.pagePrev.disabled  = page <= 1
     //   - els.pageNext.disabled  = page >= pageCount
     //   - els.pageLast.disabled  = page >= pageCount
-
+    els.pageInfo.textContent = `Page ${page} of ${pageCount}`;
+    els.pageFirst.disabled = page <= 1;
+    els.pagePrev.disabled = page <= 1;
+    els.pageNext.disabled = page >= pageCount;
+    els.pageLast.disabled = page >= pageCount;
   }
 
   /**
@@ -167,7 +214,15 @@ export function createUI(eventBus, dataService, rootEl) {
     //       * Else: `Showing ${visibleCount} of ${totalFiltered} rows (filtered from ${totalAll} total)`
     //   - Use formatNumber() for each count.
     //   - els.statusText.textContent = message
-
+    els.status.classList.remove('is-error');
+    
+    let message;
+    if (totalFiltered === totalAll) {
+      message = `Showing ${formatNumber(visibleCount)} of ${formatNumber(totalAll)} rows`;
+    } else {
+      message = `Showing ${formatNumber(visibleCount)} of ${formatNumber(totalFiltered)} rows (filtered from ${formatNumber(totalAll)} total)`;
+    }
+    els.statusText.textContent = message;
   }
 
   function showStatus(message, opts = {}) {
@@ -198,9 +253,29 @@ export function createUI(eventBus, dataService, rootEl) {
     //   - detailStay:       `${row.avgStayNights} nights`
     //   - Add 'is-visible' class to els.detail.
     //   - Set aria-hidden="false" on els.detail.
-    //   - Find the <tr> in the tbody with matching data-row-id (see
+    //   - Find the <td> in the tbody with matching data-row-id (see
     //     buildRowElement bonus TODO below) and add 'is-selected'.
-
+    els.detailYear.textContent = String(row.year);
+    els.detailMonth.textContent = row.month;
+    els.detailCountry.textContent = row.country;
+    els.detailDistrict.textContent = row.district;
+    els.detailPurpose.textContent = row.purpose;
+    els.detailArrivals.textContent = formatNumber(row.arrivals);
+    els.detailStay.textContent = `${row.avgStayNights} nights`;
+    els.detailId.textContent = String(row.id);
+    
+    els.detail.classList.add('is-visible');
+    els.detail.setAttribute('aria-hidden', 'false');
+    
+    // Remove existing selection and add to the matching row
+    const currentSelected = els.tbody.querySelector('tr.is-selected');
+    if (currentSelected) {
+      currentSelected.classList.remove('is-selected');
+    }
+    const targetRow = els.tbody.querySelector(`tr[data-row-id="${row.id}"]`);
+    if (targetRow) {
+      targetRow.classList.add('is-selected');
+    }
   }
 
   /**
@@ -211,7 +286,13 @@ export function createUI(eventBus, dataService, rootEl) {
     //   - Remove 'is-visible' class from els.detail.
     //   - Set aria-hidden="true" on els.detail.
     //   - Remove 'is-selected' from whichever tbody tr currently has it.
-
+    els.detail.classList.remove('is-visible');
+    els.detail.setAttribute('aria-hidden', 'true');
+    
+    const selectedRow = els.tbody.querySelector('tr.is-selected');
+    if (selectedRow) {
+      selectedRow.classList.remove('is-selected');
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -224,7 +305,7 @@ export function createUI(eventBus, dataService, rootEl) {
     //   Note on debouncing: for a 276-row dataset this is fine to fire
     //   on every keystroke. In production you'd debounce; keeping it
     //   simple here keeps the pattern the focus.
-
+    dataService.setSearch(domEvent.target.value);
   }
 
   function onFilterChange(domEvent) {
@@ -233,7 +314,18 @@ export function createUI(eventBus, dataService, rootEl) {
     //     'filter-district', 'filter-purpose', 'filter-year').
     //   - Map the role to the filter key ('district', 'purpose', 'year').
     //   - Call dataService.setFilter(key, domEvent.target.value).
-
+    const role = domEvent.target.dataset.role;
+    let key;
+    if (role === 'filter-district') {
+      key = 'district';
+    } else if (role === 'filter-purpose') {
+      key = 'purpose';
+    } else if (role === 'filter-year') {
+      key = 'year';
+    } else {
+      return;
+    }
+    dataService.setFilter(key, domEvent.target.value);
   }
 
   function onSortHeaderClick(domEvent) {
@@ -241,7 +333,12 @@ export function createUI(eventBus, dataService, rootEl) {
     //   - Find the closest <th> ancestor with data-sort-column.
     //   - Read the column name from its dataset.
     //   - Call dataService.setSort(column).
-
+    const th = domEvent.target.closest('th[data-sort-column]');
+    if (!th) {
+      return;
+    }
+    const column = th.dataset.sortColumn;
+    dataService.setSort(column);
   }
 
   function onResetClick() {
@@ -252,7 +349,11 @@ export function createUI(eventBus, dataService, rootEl) {
     //       els.filterPurpose.value = '';
     //       els.filterYear.value = '';
     //   - Call dataService.resetView().
-
+    els.search.value = '';
+    els.filterDistrict.value = '';
+    els.filterPurpose.value = '';
+    els.filterYear.value = '';
+    dataService.resetView();
   }
 
   // Pagination handlers — each calls setPage with the right number.
@@ -280,7 +381,14 @@ export function createUI(eventBus, dataService, rootEl) {
     //   - If none, or if the tr has class 'empty-row', return.
     //   - Read data-row-id from its dataset and convert to Number.
     //   - Call dataService.selectRow(id).
-
+    const tr = domEvent.target.closest('tr');
+    if (!tr || tr.classList.contains('empty-row')) {
+      return;
+    }
+    const id = tr.dataset.rowId;
+    if (id !== undefined) {
+      dataService.selectRow(id);
+    }
   }
 
   /**
@@ -333,7 +441,32 @@ export function createUI(eventBus, dataService, rootEl) {
     //   EXTRA CREDIT — also subscribe to:
     //   - 'row:selected'   → showDetail(row)
     //   - 'row:deselected' → hideDetail()
-
+    
+    subscribe('data:loading', () => {
+      showStatus('Loading tourism data…');
+    });
+    
+    subscribe('data:loadFailed', (payload) => {
+      showStatus(`Failed to load data: ${payload.message}`, { error: true });
+    });
+    
+    subscribe('view:changed', (payload) => {
+      renderTable(payload.visibleRows);
+      renderSortIndicators(payload.sortColumn, payload.sortDirection);
+      renderPagination(payload.page, payload.pageCount);
+      renderStatus(payload.totalFiltered, payload.totalAll, payload.visibleRows.length);
+      currentPage = payload.page;
+      currentPageCount = payload.pageCount;
+    });
+    
+    // Extra credit subscriptions
+    subscribe('row:selected', (payload) => {
+      showDetail(payload.row);
+    });
+    
+    subscribe('row:deselected', () => {
+      hideDetail();
+    });
   }
 
   // -------------------------------------------------------------------------
